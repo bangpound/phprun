@@ -51,6 +51,17 @@ final class SystemProcessRunner implements ProcessRunner
 
         $path = trim($path);
 
-        return $path === '' ? null : $path;
+        if ($path === '') {
+            return null;
+        }
+
+        // command -v returns whatever PATH entry matched, verbatim. A
+        // relative entry (e.g. '.' or './tools' in PATH) would otherwise
+        // come back as something like './composer.phar', which Provisioner
+        // then runs with cwd set to the cache environment directory rather
+        // than the invocation directory — resolve it to an absolute path.
+        $resolved = realpath($path);
+
+        return $resolved === false ? null : $resolved;
     }
 }

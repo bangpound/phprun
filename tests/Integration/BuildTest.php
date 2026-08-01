@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Phprun\Tests\Integration;
 
+use FilesystemIterator;
 use PHPUnit\Framework\TestCase;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use SplFileInfo;
 
 final class BuildTest extends TestCase
 {
@@ -96,16 +100,63 @@ final class BuildTest extends TestCase
 
     public function testBuildRejectsASourceFileMissingFromTheList(): void
     {
-        $stray = $this->root . '/src/StrayForBuildTest.php';
-        file_put_contents($stray, "<?php\n\ndeclare(strict_types=1);\n\nnamespace Phprun;\n");
+        // Build against an isolated copy of the tree, not the real src/: a
+        // suite interrupted between writing the stray file and cleaning it up
+        // would otherwise leave it behind, breaking every subsequent
+        // `make build` until someone works out why, and a concurrent phpunit
+        // run (a watch loop, an IDE runner) could race the same file.
+        $temporaryRoot = sys_get_temp_dir() . '/phprun-build-test-' . bin2hex(random_bytes(6));
 
-        $build = $this->shell(
-            escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($this->root . '/build/build.php'),
+        try {
+            $this->copyDirectory($this->root . '/src', $temporaryRoot . '/src');
+
+            file_put_contents(
+                $temporaryRoot . '/src/StrayForBuildTest.php',
+                "<?php\n\ndeclare(strict_types=1);\n\nnamespace Phprun;\n",
+            );
+
+            $build = $this->shell(
+                escapeshellarg(PHP_BINARY) . ' '
+                    . escapeshellarg($this->root . '/build/build.php') . ' '
+                    . escapeshellarg($temporaryRoot),
+            );
+
+            self::assertSame(1, $build['status'], 'an unlisted source file must fail the build');
+            self::assertStringContainsString('StrayForBuildTest.php', $build['output']);
+        } finally {
+            $this->removeDirectory($temporaryRoot);
+        }
+    }
+
+    private function copyDirectory(string $from, string $to): void
+    {
+        mkdir($to, 0o755, true);
+
+        $entries = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($from, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::SELF_FIRST,
         );
 
-        unlink($stray);
+        /** @var SplFileInfo $entry */
+        foreach ($entries as $entry) {
+            $target = $to . '/' . substr($entry->getPathname(), strlen($from) + 1);
 
-        self::assertSame(1, $build['status'], 'an unlisted source file must fail the build');
-        self::assertStringContainsString('StrayForBuildTest.php', $build['output']);
+            if ($entry->isDir()) {
+                if (!is_dir($target)) {
+                    mkdir($target, 0o755, true);
+                }
+            } else {
+                copy($entry->getPathname(), $target);
+            }
+        }
+    }
+
+    private function removeDirectory(string $directory): void
+    {
+        if (!is_dir($directory)) {
+            return;
+        }
+
+        exec('rm -rf ' . escapeshellarg($directory));
     }
 }

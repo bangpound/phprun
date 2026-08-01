@@ -74,6 +74,14 @@ function readSource(string $root, string $relative): string
 
 /**
  * Strip the file header and wrap the remaining body in a braced namespace.
+ *
+ * The body is emitted unindented, even though it now sits inside a braced
+ * block. Indenting it is purely cosmetic and would mean rewriting the
+ * contents of every multi-line string literal in the file (heredocs,
+ * nowdocs, plain "..." strings spanning lines) to match — silently making
+ * the bundled binary's string values differ from source. Leaving the body
+ * untouched keeps this transform limited to deleting three kinds of lines
+ * and wrapping the rest in braces.
  */
 function toNamespaceBlock(string $source, string $relative): string
 {
@@ -105,18 +113,14 @@ function toNamespaceBlock(string $source, string $relative): string
         $body = $stripped;
     }
 
-    $indented = preg_replace('/^(?!$)/m', '    ', trim($body));
+    $trimmed = trim($body);
 
-    if (!is_string($indented)) {
-        abort("failed to indent {$relative}");
-    }
-
-    return "// ---- {$relative} ----\nnamespace{$namespace} {\n{$indented}\n}\n";
+    return "// ---- {$relative} ----\nnamespace{$namespace} {\n{$trimmed}\n}\n";
 }
 
 // phpcs:disable PSR1.Files.SideEffects -- a build script necessarily mixes
 // helper declarations above with the procedural build steps below.
-$root = dirname(__DIR__);
+$root = $argv[1] ?? dirname(__DIR__);
 
 $listed = array_merge(SOURCES, [ENTRY_POINT]);
 sort($listed);

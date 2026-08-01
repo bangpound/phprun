@@ -53,8 +53,20 @@ final class Provisioner
         }
 
         // Serialize concurrent invocations against the same environment, so
-        // two shells starting the same script do not race Composer.
-        flock($lock, LOCK_EX);
+        // two shells starting the same script do not race Composer. This
+        // must be fatal, not a warning: on a filesystem without advisory
+        // locking (NFS without lockd, some FUSE and container bind-mounts),
+        // flock() returns false and, if ignored, two processes would both
+        // proceed into install() in the same directory. The loser can then
+        // see a half-written vendor/ tree as complete and skip provisioning
+        // forever — corrupting the cache permanently with no diagnostic.
+        // Without the lock phprun cannot tell whether it is alone, so it
+        // must refuse to guess.
+        if (!flock($lock, LOCK_EX)) {
+            fclose($lock);
+
+            throw new PhprunException("cannot lock {$environment}/.lock");
+        }
 
         try {
             if (!is_file($autoload) || $this->refresh) {
@@ -73,7 +85,9 @@ final class Provisioner
      */
     private function install(Manifest $manifest, string $environment, string $autoload): void
     {
-        file_put_contents($environment . '/composer.json', $manifest->toJson());
+        if (file_put_contents($environment . '/composer.json', $manifest->toJson()) === false) {
+            throw new PhprunException("cannot write {$environment}/composer.json");
+        }
 
         fwrite($this->stderr, "phprun: resolving dependencies…\n");
 

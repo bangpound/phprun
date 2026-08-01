@@ -62,4 +62,52 @@ final class SystemProcessRunnerTest extends TestCase
 
         self::assertSame(9, $status);
     }
+
+    /**
+     * run() writes STDIN/STDOUT/STDERR of the *calling* process, so proving
+     * fd 1 lands on our stderr (not our stdout) requires observing those
+     * real file descriptors from outside — hence a wrapper script run as a
+     * subprocess with its own two streams captured separately.
+     *
+     * This exists because the Composer-chatter assertion in
+     * BuiltBinaryTest::testComposerChatterNeverReachesStdout does not
+     * actually exercise this fd mapping: Composer writes its progress
+     * output to its own stderr regardless of how run() wires fd 1
+     * (verified with `composer update ... >out 2>err`, which leaves `out`
+     * empty). This test pins the fd mapping directly instead.
+     */
+    public function testRunRedirectsTheCommandsStdoutToOurStderr(): void
+    {
+        $wrapper = tempnam(sys_get_temp_dir(), 'phprun-runner-wrapper') . '.php';
+        $out = tempnam(sys_get_temp_dir(), 'phprun-runner-out');
+        $err = tempnam(sys_get_temp_dir(), 'phprun-runner-err');
+
+        file_put_contents($wrapper, sprintf(
+            "<?php\nrequire %s;\n(new \\Phprun\\Process\\SystemProcessRunner())->run(%s, %s);\n",
+            var_export(dirname(__DIR__, 2) . '/vendor/autoload.php', true),
+            var_export([PHP_BINARY, '-r', 'fwrite(STDOUT, "child-stdout\n"); fwrite(STDERR, "child-stderr\n");'], true),
+            var_export($this->directory, true),
+        ));
+
+        $command = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($wrapper)
+            . ' >' . escapeshellarg($out) . ' 2>' . escapeshellarg($err);
+
+        exec($command, $ignored, $status);
+
+        $stdout = (string) file_get_contents($out);
+        $stderr = (string) file_get_contents($err);
+
+        unlink($wrapper);
+        unlink($out);
+        unlink($err);
+
+        self::assertSame(0, $status);
+        self::assertStringNotContainsString(
+            'child-stdout',
+            $stdout,
+            "the child's stdout must not leak onto our own stdout",
+        );
+        self::assertStringContainsString('child-stdout', $stderr);
+        self::assertStringContainsString('child-stderr', $stderr);
+    }
 }
