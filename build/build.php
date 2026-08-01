@@ -83,6 +83,10 @@ function toNamespaceBlock(string $source, string $relative): string
         $namespace = ' ' . trim($matches[1]);
     }
 
+    if ($namespace === '' && $relative !== ENTRY_POINT) {
+        abort("no namespace declaration found in {$relative}; only " . ENTRY_POINT . ' may omit one');
+    }
+
     $body = $source;
 
     foreach (
@@ -145,8 +149,15 @@ if (!is_dir($directory) && !mkdir($directory, 0o755, true) && !is_dir($directory
     abort('cannot create ' . $directory);
 }
 
-file_put_contents($output, implode("\n", $parts));
-chmod($output, 0o755);
+$written = file_put_contents($output, implode("\n", $parts));
+
+if ($written === false) {
+    abort('cannot write ' . OUTPUT);
+}
+
+if (!chmod($output, 0o755)) {
+    abort('cannot make ' . OUTPUT . ' executable');
+}
 
 /** @var list<string> $lint */
 $lint = [];
