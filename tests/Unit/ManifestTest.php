@@ -61,7 +61,7 @@ final class ManifestTest extends TestCase
         $this->expectException(PhprunException::class);
         $this->expectExceptionMessage('never closed');
 
-        Manifest::fromSource("<?php\n// /// composer\n// {}\n");
+        Manifest::fromSource("<?php\n// /// composer\n// {}");
     }
 
     public function testRejectsInvalidJson(): void
@@ -181,5 +181,15 @@ final class ManifestTest extends TestCase
         self::assertNotNull($object);
         self::assertNotNull($list);
         self::assertSame($object->cacheKey('8.1'), $list->cacheKey('8.1'));
+    }
+
+    public function testRejectsABlankLineInsideTheBlock(): void
+    {
+        // A blank line is not a comment line. The original script raised here,
+        // and behavior parity with it is a project constraint.
+        $this->expectException(PhprunException::class);
+        $this->expectExceptionMessage('metadata block contains a non-comment line');
+
+        Manifest::fromSource(self::script('// {', '', '// }'));
     }
 }

@@ -101,7 +101,7 @@ final class Manifest
      */
     private static function extractBlock(string $source): ?string
     {
-        $lines = preg_split('/\R/', $source, -1, PREG_SPLIT_NO_EMPTY);
+        $lines = preg_split('/\R/', $source);
 
         if ($lines === false) {
             return null;
