@@ -149,4 +149,37 @@ final class ManifestTest extends TestCase
         self::assertStringContainsString("\n    ", $json);
         self::assertStringEndsWith("\n", $json);
     }
+
+    public function testPreservesNestedEmptyObjectsInJson(): void
+    {
+        $manifest = Manifest::fromSource(self::script('// {"require":{},"extra":{"a":{}}}'));
+
+        self::assertNotNull($manifest);
+        $json = $manifest->toJson();
+
+        self::assertStringContainsString('"require": {}', $json);
+        self::assertStringContainsString('"a": {}', $json);
+        self::assertStringNotContainsString('[]', $json);
+    }
+
+    public function testPreservesEmptyListsInJson(): void
+    {
+        $manifest = Manifest::fromSource(self::script('// {"keywords":[]}'));
+
+        self::assertNotNull($manifest);
+        self::assertStringContainsString('"keywords": []', $manifest->toJson());
+    }
+
+    public function testEmptyObjectAndEmptyListHashAsTheOriginalScriptDid(): void
+    {
+        // The original script decoded associatively, so {} and [] were
+        // indistinguishable to the hash. Preserving that is what keeps existing
+        // cache directories valid; toJson() is where the distinction is kept.
+        $object = Manifest::fromSource(self::script('// {"require":{}}'));
+        $list = Manifest::fromSource(self::script('// {"require":[]}'));
+
+        self::assertNotNull($object);
+        self::assertNotNull($list);
+        self::assertSame($object->cacheKey('8.1'), $list->cacheKey('8.1'));
+    }
 }

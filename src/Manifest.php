@@ -21,10 +21,17 @@ final class Manifest
     public const BLOCK_CLOSE = '// ///';
 
     /**
-     * @param array<string, mixed>|stdClass $data
+     * @param array<string, mixed> $data  Associative form — hashing only.
+     *                                    Empty objects appear here as [], exactly
+     *                                    as the original script saw them, which is
+     *                                    what keeps existing cache keys valid.
+     * @param stdClass             $shape Object form — serialization only.
+     *                                    Preserves {} vs [] at every depth.
      */
-    private function __construct(private readonly array|stdClass $data)
-    {
+    private function __construct(
+        private readonly array $data,
+        private readonly stdClass $shape,
+    ) {
     }
 
     /**
@@ -54,16 +61,11 @@ final class Manifest
 
             /** @var array<string, mixed> $data */
             $data = json_decode($block, true, 512, JSON_THROW_ON_ERROR);
-
-            // Empty objects decode to [] in associative mode; preserve as stdClass.
-            if ($data === []) {
-                $data = new stdClass();
-            }
         } catch (JsonException $e) {
             throw new PhprunException('metadata block is not valid JSON: ' . $e->getMessage());
         }
 
-        return new self($data);
+        return new self($data, $shape);
     }
 
     /**
@@ -87,7 +89,7 @@ final class Manifest
     public function toJson(): string
     {
         $json = json_encode(
-            $this->data,
+            $this->shape,
             JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
         );
 
@@ -99,7 +101,7 @@ final class Manifest
      */
     private static function extractBlock(string $source): ?string
     {
-        $lines = preg_split('/\R/', $source);
+        $lines = preg_split('/\R/', $source, -1, PREG_SPLIT_NO_EMPTY);
 
         if ($lines === false) {
             return null;
@@ -121,11 +123,6 @@ final class Manifest
 
             if ($trimmed === self::BLOCK_CLOSE) {
                 return implode("\n", $buffer);
-            }
-
-            // Skip empty lines.
-            if ($trimmed === '') {
-                continue;
             }
 
             if (!str_starts_with($trimmed, '//')) {
@@ -155,11 +152,6 @@ final class Manifest
         }
 
         $value = array_map(self::canonicalize(...), $value);
-
-        // Empty arrays came from empty JSON objects; preserve them as stdClass.
-        if ($value === []) {
-            return new stdClass();
-        }
 
         if (!array_is_list($value)) {
             ksort($value);
