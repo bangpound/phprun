@@ -52,7 +52,12 @@ final class ProvisionerTest extends TestCase
     {
         $runner = new FakeProcessRunner('composer');
         $runner->onRun(static function (array $command, string $cwd): void {
-            mkdir($cwd . '/vendor', 0o755, true);
+            // A real Composer run against an existing vendor tree does not warn,
+            // so the fake must not either.
+            if (!is_dir($cwd . '/vendor')) {
+                mkdir($cwd . '/vendor', 0o755, true);
+            }
+
             file_put_contents($cwd . '/vendor/autoload.php', '<?php');
             file_put_contents($cwd . '/composer.lock', '{}');
         });
@@ -206,7 +211,12 @@ final class ProvisionerTest extends TestCase
     {
         $runner = new FakeProcessRunner('composer.phar');
         $runner->onRun(static function (array $command, string $cwd): void {
-            mkdir($cwd . '/vendor', 0o755, true);
+            // A real Composer run against an existing vendor tree does not warn,
+            // so the fake must not either.
+            if (!is_dir($cwd . '/vendor')) {
+                mkdir($cwd . '/vendor', 0o755, true);
+            }
+
             file_put_contents($cwd . '/vendor/autoload.php', '<?php');
         });
 
