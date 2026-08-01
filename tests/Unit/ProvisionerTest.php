@@ -200,11 +200,45 @@ final class ProvisionerTest extends TestCase
     {
         $runner = new FakeProcessRunner('composer');
 
-        $this->expectException(PhprunException::class);
-        $this->expectExceptionMessage('composer update failed (exit 0)');
+        try {
+            (new Provisioner($runner, false, $this->stderr))
+                ->provision($this->manifest(), $this->environment);
 
-        (new Provisioner($runner, false, $this->stderr))
-            ->provision($this->manifest(), $this->environment);
+            self::fail('expected provision() to raise');
+        } catch (PhprunException $e) {
+            self::assertSame('composer update failed (exit 0)', $e->getMessage());
+            // The message reports Composer's status; the exit code is normalized
+            // to 1, because a failure that exits 0 reads as success to the shell.
+            self::assertSame(1, $e->exitCode());
+        }
+    }
+
+    public function testTheLockIsFreeAfterAFailedInstallation(): void
+    {
+        $runner = new FakeProcessRunner('composer');
+        $runner->failRunsWith(2);
+
+        try {
+            (new Provisioner($runner, false, $this->stderr))
+                ->provision($this->manifest(), $this->environment);
+
+            self::fail('expected provision() to raise');
+        } catch (PhprunException) {
+            // expected — the point of this test is what happens afterward
+        }
+
+        // flock() is per open-file-description, so this second handle genuinely
+        // contends with the one provision() opened.
+        $lock = fopen($this->environment . '/.lock', 'c');
+        self::assertIsResource($lock);
+
+        self::assertTrue(
+            flock($lock, LOCK_EX | LOCK_NB),
+            'a failed installation must not leave the environment lock held',
+        );
+
+        flock($lock, LOCK_UN);
+        fclose($lock);
     }
 
     public function testFallsBackToComposerPhar(): void
