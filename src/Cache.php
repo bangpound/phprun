@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phprun;
 
 use FilesystemIterator;
+use Phprun\Exception\PhprunException;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
@@ -53,9 +54,6 @@ final class Cache
             return;
         }
 
-        // RecursiveDirectoryIterator does not descend into symlinked
-        // directories by default, so a Composer path repository's symlink is
-        // unlinked rather than followed and emptied.
         $entries = new RecursiveIteratorIterator(
             new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS),
             RecursiveIteratorIterator::CHILD_FIRST,
@@ -63,13 +61,25 @@ final class Cache
 
         /** @var SplFileInfo $entry */
         foreach ($entries as $entry) {
-            if ($entry->isDir() && !$entry->isLink()) {
-                rmdir($entry->getPathname());
-            } else {
-                unlink($entry->getPathname());
-            }
+            // isDir() follows symlinks, so a symlinked directory must be
+            // unlinked rather than rmdir'd — see the symlink test.
+            $this->remove($entry->getPathname(), $entry->isDir() && !$entry->isLink());
         }
 
-        rmdir($root);
+        $this->remove($root, true);
+    }
+
+    /**
+     * @throws PhprunException When the entry survives.
+     */
+    private function remove(string $path, bool $isDirectory): void
+    {
+        // Suppressed: a failure becomes a PhprunException naming the path,
+        // which is more useful than a raw warning to an unknown destination.
+        $removed = $isDirectory ? @rmdir($path) : @unlink($path);
+
+        if (!$removed) {
+            throw new PhprunException("cannot remove {$path}");
+        }
     }
 }

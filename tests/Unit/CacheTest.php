@@ -97,4 +97,57 @@ final class CacheTest extends TestCase
         unlink($outside . '/keep.txt');
         rmdir($outside);
     }
+
+    public function testClearRaisesWhenAnEntryCannotBeRemoved(): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            self::markTestSkipped('root bypasses directory permissions');
+        }
+
+        $root = sys_get_temp_dir() . '/phprun-cache-' . bin2hex(random_bytes(6));
+        mkdir($root . '/abc123', 0o755, true);
+        file_put_contents($root . '/abc123/pinned', 'x');
+
+        // Clearing the write bit on the PARENT is what blocks unlink of the child.
+        chmod($root . '/abc123', 0o500);
+
+        try {
+            $this->expectException(\Phprun\Exception\PhprunException::class);
+            $this->expectExceptionMessage('cannot remove');
+
+            (new Cache(['PHPRUN_CACHE' => $root]))->clear();
+        } finally {
+            chmod($root . '/abc123', 0o755);
+            unlink($root . '/abc123/pinned');
+            rmdir($root . '/abc123');
+            rmdir($root);
+        }
+    }
+
+    public function testClearNamesThePathItCouldNotRemove(): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            self::markTestSkipped('root bypasses directory permissions');
+        }
+
+        $root = sys_get_temp_dir() . '/phprun-cache-' . bin2hex(random_bytes(6));
+        mkdir($root . '/abc123', 0o755, true);
+        file_put_contents($root . '/abc123/pinned', 'x');
+        chmod($root . '/abc123', 0o500);
+
+        $message = '';
+
+        try {
+            (new Cache(['PHPRUN_CACHE' => $root]))->clear();
+        } catch (\Phprun\Exception\PhprunException $e) {
+            $message = $e->getMessage();
+        } finally {
+            chmod($root . '/abc123', 0o755);
+            unlink($root . '/abc123/pinned');
+            rmdir($root . '/abc123');
+            rmdir($root);
+        }
+
+        self::assertStringContainsString('pinned', $message);
+    }
 }
