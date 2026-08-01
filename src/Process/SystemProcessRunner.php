@@ -55,13 +55,18 @@ final class SystemProcessRunner implements ProcessRunner
             return null;
         }
 
-        // command -v returns whatever PATH entry matched, verbatim. A
-        // relative entry (e.g. '.' or './tools' in PATH) would otherwise
-        // come back as something like './composer.phar', which Provisioner
-        // then runs with cwd set to the cache environment directory rather
-        // than the invocation directory — resolve it to an absolute path.
-        $resolved = realpath($path);
+        // A relative PATH entry ('.', './tools') would otherwise be resolved
+        // against the cache environment directory, since that is the cwd we hand
+        // to run(). Absolutize it — but deliberately not with realpath() on an
+        // already-absolute path: resolving symlinks renames the binary (on Debian,
+        // `command -v sh` gives /usr/bin/sh, whose realpath is /usr/bin/dash), and
+        // reporting a different name than the user's PATH resolved is not our job.
+        if (!str_starts_with($path, '/')) {
+            $resolved = realpath($path);
 
-        return $resolved === false ? null : $resolved;
+            return $resolved === false ? null : $resolved;
+        }
+
+        return $path;
     }
 }

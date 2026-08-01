@@ -110,10 +110,16 @@ final class BuiltBinaryTest extends TestCase
     #[Group('integration')]
     public function testComposerChatterNeverReachesStdout(): void
     {
-        // This is the regression that matters most: if run()'s stdout is not
-        // redirected to stderr, Composer's install output lands on the script's
-        // stdout — but only on the first run, since the second reuses the cache.
-        // Piping the script would then break intermittently.
+        // This is the only test that asserts stdout is *exactly*
+        // "loaded\nvendor-dir-set\n" through the real provisioning path, so it
+        // catches phprun's own diagnostics (e.g. "resolving dependencies…")
+        // leaking onto the script's stdout — a leak nothing else here covers.
+        //
+        // It does NOT pin SystemProcessRunner::run()'s stdout-to-stderr fd
+        // mapping: Composer writes its install/update chatter to its own
+        // stderr regardless of how run() wires fd 1, so a regression there
+        // would not make this test fail. That mapping is pinned separately by
+        // SystemProcessRunnerTest::testRunRedirectsTheCommandsStdoutToOurStderr.
         $result = $this->invokeSeparated([$this->fixture('with_dependency.php')]);
 
         self::assertSame(0, $result['status'], $result['stderr']);
