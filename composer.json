@@ -1,0 +1,33 @@
+{
+    "name": "bangpound/phprun",
+    "description": "Run standalone PHP scripts with inline Composer dependencies.",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.1"
+    },
+    "require-dev": {
+        "phpstan/phpstan": "^2.1",
+        "phpunit/phpunit": "^10.5",
+        "squizlabs/php_codesniffer": "^3.11"
+    },
+    "autoload": {
+        "psr-4": {
+            "Phprun\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Phprun\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "build": "php build/build.php",
+        "lint": "phpcs",
+        "stan": "phpstan analyse",
+        "test": "phpunit"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

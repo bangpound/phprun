@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<ruleset name="phprun">
+    <description>PSR-12 across source, build tooling, and tests.</description>
+
+    <file>src</file>
+    <file>build</file>
+    <file>tests</file>
+
+    <arg name="colors"/>
+    <arg name="parallel" value="4"/>
+    <arg value="sp"/>
+
+    <rule ref="PSR12"/>
+</ruleset>
